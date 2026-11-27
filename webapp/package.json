@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "tsx watch server/index.ts --dev",
     "dev:local": "tsx watch --exclude .localdb server/dev-local.ts --dev",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && esbuild api/index.ts --bundle --platform=node --format=esm --outfile=api/index.js --packages=external",
     "start": "tsx server/index.ts",
     "test": "tsx --test server/*.test.ts src/**/*.test.ts",
     "migrate": "node-pg-migrate --no-check-order",

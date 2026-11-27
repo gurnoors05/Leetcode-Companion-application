@@ -2,6 +2,7 @@
   "name": "webapp",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "tsx watch server/index.ts --dev",
     "dev:local": "tsx watch --exclude .localdb server/dev-local.ts --dev",

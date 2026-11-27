@@ -2,7 +2,7 @@
 // Colors are CSS variables (see src/index.css) so light/dark switch without dark: variants.
 const v = (name) => `rgb(var(--${name}) / <alpha-value>)`;
 
-module.exports = {
+export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   darkMode: 'class',
   theme: {

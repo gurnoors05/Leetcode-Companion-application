@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { Code2, Loader2, X, Info, Check } from 'lucide-react';
+import { useState } from 'react';
+import { Check, Loader2 } from 'lucide-react';
+import Modal from '../Modal';
 
 interface GithubRepoModalProps {
   isOpen: boolean;
@@ -12,7 +13,6 @@ export default function GithubRepoModal({ isOpen, onClose, onSuccess }: GithubRe
   const [repoName, setRepoName] = useState('leetcode-companion-solutions');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
-  const [isSuccess, setIsSuccess] = useState(false);
   const [createdRepoName, setCreatedRepoName] = useState('');
 
   if (!isOpen) return null;
@@ -21,19 +21,15 @@ export default function GithubRepoModal({ isOpen, onClose, onSuccess }: GithubRe
     e.preventDefault();
     setIsLoading(true);
     setError('');
-
     try {
       const res = await fetch('/api/github/setup-repo', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ repoName, isNew })
+        body: JSON.stringify({ repoName, isNew }),
       });
       const data = await res.json();
-      
-      if (!res.ok) throw new Error(data.error || 'Failed to setup repo');
-      
+      if (!res.ok) throw new Error(data.error || 'Couldn’t set up the repository.');
       setCreatedRepoName(data.repo);
-      setIsSuccess(true);
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -41,110 +37,65 @@ export default function GithubRepoModal({ isOpen, onClose, onSuccess }: GithubRe
     }
   };
 
-  const handleSuccessClose = () => {
-    setIsSuccess(false);
-    onSuccess(createdRepoName);
-  };
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-      <div className="bg-[#121212] border border-white/10 rounded-2xl p-6 w-full max-w-md shadow-2xl animate-in fade-in zoom-in-95 duration-200">
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center gap-3 text-white">
-            <Code2 className="w-6 h-6 text-primary" />
-            <h2 className="text-xl font-bold">GitHub Sync Setup</h2>
-          </div>
-          <button onClick={onClose} className="p-2 hover:bg-white/10 rounded-lg text-gray-400 hover:text-white transition-colors">
-            <X className="w-5 h-5" />
+    <Modal title="Link a GitHub repository" onClose={onClose}>
+      {createdRepoName ? (
+        <div className="p-6 text-center space-y-4">
+          <span className="mx-auto w-12 h-12 rounded-full bg-green/10 text-green inline-flex items-center justify-center">
+            <Check className="w-6 h-6" />
+          </span>
+          <p className="text-sm">
+            <span className="font-mono bg-sheet-2 px-1.5 py-0.5 rounded">{createdRepoName}</span> is {isNew ? 'created' : 'linked'}.
+            Pushes go there from now on.
+          </p>
+          <button
+            className="btn-primary w-full"
+            onClick={() => {
+              const name = createdRepoName;
+              setCreatedRepoName('');
+              onSuccess(name);
+            }}
+          >
+            Done
           </button>
         </div>
-
-        {isSuccess ? (
-          <div className="flex flex-col items-center justify-center py-6 animate-in zoom-in-95 duration-300">
-            <div className="w-16 h-16 bg-green-500/10 rounded-full flex items-center justify-center mb-4">
-              <Check className="w-8 h-8 text-green-500" />
-            </div>
-            <h3 className="text-xl font-bold text-white mb-2">Repository Ready!</h3>
-            <p className="text-sm text-gray-400 text-center mb-6">
-              Your repository <span className="text-white font-mono bg-white/10 px-1.5 py-0.5 rounded">{createdRepoName}</span> has been {isNew ? 'created' : 'linked'} successfully.
-            </p>
-            <button
-              onClick={handleSuccessClose}
-              className="w-full px-5 py-2.5 rounded-xl text-sm font-semibold bg-primary text-zinc-900 hover:bg-primary/90 transition-all"
-            >
-              Continue
+      ) : (
+        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+          <p className="text-sm text-ink-2">Solutions you push are saved to one repository, organized into folders by pattern.</p>
+          <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-sheet-2 border border-line" role="radiogroup" aria-label="Repository">
+            {[true, false].map((v) => (
+              <button
+                key={String(v)}
+                type="button"
+                role="radio"
+                aria-checked={isNew === v}
+                onClick={() => setIsNew(v)}
+                className={`h-8 rounded-md text-sm font-medium transition-colors ${isNew === v ? 'bg-sheet shadow-sm text-ink' : 'text-ink-2 hover:text-ink'}`}
+              >
+                {v ? 'Create a new repo' : 'Use an existing repo'}
+              </button>
+            ))}
+          </div>
+          <div>
+            <label className="field-label" htmlFor="repo-name">{isNew ? 'Repository name' : 'Repository (owner/name)'}</label>
+            <input
+              id="repo-name"
+              className="input font-mono"
+              value={repoName}
+              onChange={(e) => setRepoName(e.target.value)}
+              placeholder={isNew ? 'leetcode-companion-solutions' : 'octocat/my-solutions'}
+              required
+            />
+          </div>
+          {error && <p className="text-sm text-red" role="alert">{error}</p>}
+          <div className="flex justify-end gap-2 pt-1">
+            <button type="button" className="btn-ghost" onClick={onClose}>Cancel</button>
+            <button type="submit" className="btn-primary" disabled={isLoading}>
+              {isLoading && <Loader2 className="w-4 h-4 animate-spin" />} {isNew ? 'Create repository' : 'Link repository'}
             </button>
           </div>
-        ) : (
-          <>
-            <p className="text-sm text-gray-400 mb-6">
-              To sync your solutions, please specify a GitHub repository. We will automatically organize your code into folders by pattern.
-            </p>
-
-            {error && (
-              <div className="mb-4 p-3 bg-red-500/10 border border-red-500/20 text-red-400 text-sm rounded-lg">
-                {error}
-              </div>
-            )}
-
-            <form onSubmit={handleSubmit} className="space-y-6">
-              <div className="flex bg-white/5 rounded-xl p-1 gap-1">
-                <button
-                  type="button"
-                  className={`flex-1 py-2.5 text-sm font-semibold rounded-lg transition-all ${isNew ? 'bg-primary text-zinc-900 shadow-lg' : 'text-gray-400 hover:text-white hover:bg-white/5'}`}
-                  onClick={() => setIsNew(true)}
-                >
-                  Create New Repo
-                </button>
-                <button
-                  type="button"
-                  className={`flex-1 py-2.5 text-sm font-semibold rounded-lg transition-all ${!isNew ? 'bg-primary text-zinc-900 shadow-lg' : 'text-gray-400 hover:text-white hover:bg-white/5'}`}
-                  onClick={() => setIsNew(false)}
-                >
-                  Use Existing Repo
-                </button>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-300 mb-2">
-                  {isNew ? 'Repository Name' : 'Repository Name (e.g. username/repo)'}
-                </label>
-                <input
-                  type="text"
-                  required
-                  className="w-full bg-black/50 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-gray-600 focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/50 transition-all"
-                  placeholder={isNew ? "leetcode-companion-solutions" : "octocat/my-solutions"}
-                  value={repoName}
-                  onChange={(e) => setRepoName(e.target.value)}
-                />
-                {isNew && (
-                  <p className="flex items-center gap-2 mt-2 text-xs text-gray-500">
-                    <Info className="w-4 h-4 shrink-0" /> This will create a public repository on your account.
-                  </p>
-                )}
-              </div>
-
-              <div className="flex justify-end gap-3 pt-4 border-t border-white/10">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="px-5 py-2.5 rounded-xl text-sm font-medium text-gray-400 hover:text-white hover:bg-white/5 transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isLoading}
-                  className="px-6 py-2.5 rounded-xl text-sm font-semibold bg-primary text-zinc-900 hover:bg-primary/90 flex items-center gap-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {isLoading && <Loader2 className="w-4 h-4 animate-spin" />}
-                  {isNew ? 'Create & Save' : 'Verify & Save'}
-                </button>
-              </div>
-            </form>
-          </>
-        )}
-      </div>
-    </div>
+        </form>
+      )}
+    </Modal>
   );
 }

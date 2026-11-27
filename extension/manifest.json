@@ -2,10 +2,16 @@
   "manifest_version": 3,
   "name": "LeetCode Companion",
   "version": "1.0.0",
-  "description": "Tag and track multiple approaches for LeetCode problems",
+  "description": "Save accepted LeetCode solutions with patterns and notes, log mistakes, and see your history and due reviews.",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
   "permissions": [
     "storage",
-    "activeTab"
+    "alarms"
   ],
   "host_permissions": [
     "https://leetcode.com/*",
@@ -18,14 +24,24 @@
   },
   "content_scripts": [
     {
-      "matches": ["https://leetcode.com/problems/*"],
-      "js": ["src/main.tsx"],
-      "css": ["src/index.css"],
+      "matches": [
+        "https://leetcode.com/problems/*"
+      ],
+      "js": [
+        "src/main.tsx"
+      ],
+      "css": [
+        "src/index.css"
+      ],
       "run_at": "document_end"
     },
     {
-      "matches": ["https://leetcode.com/problems/*"],
-      "js": ["src/interceptor.ts"],
+      "matches": [
+        "https://leetcode.com/problems/*"
+      ],
+      "js": [
+        "src/interceptor.ts"
+      ],
       "run_at": "document_start",
       "world": "MAIN"
     },
@@ -34,8 +50,17 @@
         "http://localhost:3000/*",
         "https://leetcode-companion-application.vercel.app/*"
       ],
-      "js": ["src/authBridge.ts"],
+      "js": [
+        "src/authBridge.ts"
+      ],
       "run_at": "document_idle"
     }
-  ]
+  ],
+  "action": {
+    "default_title": "LeetCode Companion",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png"
+    }
+  }
 }

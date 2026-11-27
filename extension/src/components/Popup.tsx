@@ -1,5 +1,9 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { X, Save, AlertCircle } from 'lucide-react';
+import { callApi } from '../api';
+
+// Problem slug from the page address, for when LeetCode's page data didn't include it
+const slugFromPage = () => location.pathname.split('/')[2] ?? '';
 
 interface PopupProps {
   data: {
@@ -19,6 +23,8 @@ const Popup: React.FC<PopupProps> = ({ data, onClose }) => {
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [customTag, setCustomTag] = useState('');
   const [notes, setNotes] = useState('');
+  const [timeComplexity, setTimeComplexity] = useState('');
+  const [spaceComplexity, setSpaceComplexity] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
   
@@ -35,7 +41,7 @@ const Popup: React.FC<PopupProps> = ({ data, onClose }) => {
         setSelectedTags([]);
         
         if (data.question?.questionFrontendId) {
-          fetchAttemptHistory(result.jwt, data.question.questionFrontendId);
+          fetchAttemptHistory(data.question.questionFrontendId);
         }
       } else {
         setJwt(null);
@@ -62,18 +68,11 @@ const Popup: React.FC<PopupProps> = ({ data, onClose }) => {
   }, [data]);
 
 
-  const fetchAttemptHistory = async (token: string, leetcodeNumber: string | number) => {
+  const fetchAttemptHistory = async (leetcodeNumber: string | number) => {
     try {
-      const response = await fetch(`${import.meta.env.VITE_API_URL}/submission-attempts?leetcodeNumber=${leetcodeNumber}`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
-      if (response.ok) {
-        const data = await response.json();
-        if (data.attempts && Array.isArray(data.attempts)) {
-          setFailedAttempts(data.attempts.length);
-        }
+      const response = await callApi(`/submission-attempts?leetcodeNumber=${encodeURIComponent(leetcodeNumber)}`);
+      if (response.ok && Array.isArray(response.data?.attempts)) {
+        setFailedAttempts(response.data.attempts.length);
       }
     } catch (e) {
       console.error("Failed to fetch attempt history", e);
@@ -111,8 +110,8 @@ const Popup: React.FC<PopupProps> = ({ data, onClose }) => {
 
     const payload = {
       title: data.question?.title || 'Unknown',
-      leetcode_url: `https://leetcode.com/problems/${data.question?.titleSlug}/`,
-      leetcode_number: Number(data.question?.questionFrontendId),
+      leetcode_url: `https://leetcode.com/problems/${data.question?.titleSlug || slugFromPage()}/`,
+      leetcode_number: Number(data.question?.questionFrontendId) > 0 ? Number(data.question.questionFrontendId) : null,
       difficulty: data.question?.difficulty?.toLowerCase() || 'medium',
       status: 'solved',
       patterns: finalTags.map(tag => ({
@@ -120,25 +119,17 @@ const Popup: React.FC<PopupProps> = ({ data, onClose }) => {
         approach_notes: notes,
         code_snippet: data.code,
         language: data.lang,
-        time_complexity: null,
-        space_complexity: null
+        time_complexity: timeComplexity.trim() || null,
+        space_complexity: spaceComplexity.trim() || null
       })),
       topic_tags: data.question?.topicTags?.map((t: any) => t.name) || [],
     };
 
     try {
-      const response = await fetch(`${import.meta.env.VITE_API_URL}/problems`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${jwt}`
-        },
-        body: JSON.stringify(payload)
-      });
-
+      const response = await callApi('/problems', 'POST', payload);
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || 'Failed to save');
+        const detail = response.data?.details?.[0];
+        throw new Error(detail ? `${detail.path}: ${detail.message}` : response.data?.error || 'Failed to save');
       }
 
       setSuccess(true);
@@ -209,7 +200,8 @@ const Popup: React.FC<PopupProps> = ({ data, onClose }) => {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Patterns & Topic Tags</label>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">Patterns & Topic Tags</label>
+              <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">Tick every technique this code uses. They're saved together as one approach.</p>
               <div className="flex flex-wrap gap-2 mb-2">
                 {data.question?.topicTags?.map((tag: any) => (
                   <button
@@ -254,6 +246,17 @@ const Popup: React.FC<PopupProps> = ({ data, onClose }) => {
               />
             </div>
 
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                Time (optional)
+                <input value={timeComplexity} onChange={e => setTimeComplexity(e.target.value)} maxLength={50} placeholder="O(n)" className="mt-2 w-full px-3 py-2 border border-gray-200 dark:border-gray-700 rounded-lg text-sm bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-blue-500 font-mono" />
+              </label>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                Space (optional)
+                <input value={spaceComplexity} onChange={e => setSpaceComplexity(e.target.value)} maxLength={50} placeholder="O(1)" className="mt-2 w-full px-3 py-2 border border-gray-200 dark:border-gray-700 rounded-lg text-sm bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-blue-500 font-mono" />
+              </label>
+            </div>
+
             {error && <div className="text-red-500 text-sm font-medium">{error}</div>}
 
             <div className="flex gap-3 pt-2">
@@ -265,7 +268,7 @@ const Popup: React.FC<PopupProps> = ({ data, onClose }) => {
               </button>
               <button
                 onClick={handleSave}
-                disabled={saving || selectedTags.length === 0}
+                disabled={saving || (selectedTags.length === 0 && !customTag.trim())}
                 className="flex-1 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
               >
                 {saving ? 'Saving...' : (

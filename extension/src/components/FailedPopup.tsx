@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, ChevronRight } from 'lucide-react';
+import { callApi } from '../api';
 
 interface FailedPopupProps {
   data: {
@@ -105,14 +106,8 @@ const FailedPopup: React.FC<FailedPopupProps> = ({ data, onClose }) => {
         mistake_category: category
       };
 
-      await fetch(`${import.meta.env.VITE_API_URL}/submission-attempts`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${jwt}`
-        },
-        body: JSON.stringify(payload)
-      });
+      const response = await callApi('/submission-attempts', 'POST', payload);
+      if (!response.ok) console.error('LC Companion: mistake not logged', response.status, response.data);
       
     } catch (e) {
       console.error('Failed to log mistake:', e);

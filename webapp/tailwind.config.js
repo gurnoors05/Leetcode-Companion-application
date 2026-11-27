@@ -1,27 +1,31 @@
 /** @type {import('tailwindcss').Config} */
+// Colors are CSS variables (see src/index.css) so light/dark switch without dark: variants.
+const v = (name) => `rgb(var(--${name}) / <alpha-value>)`;
+
 module.exports = {
-  content: [
-    './src/pages/**/*.{js,ts,jsx,tsx,mdx}',
-    './src/components/**/*.{js,ts,jsx,tsx,mdx}',
-    './src/app/**/*.{js,ts,jsx,tsx,mdx}',
-  ],
+  content: ['./index.html', './src/**/*.{ts,tsx}'],
+  darkMode: 'class',
   theme: {
     extend: {
       colors: {
-        background: '#09090b', // zinc-950
-        surface: '#18181b', // zinc-900
-        surfaceHighlight: '#27272a', // zinc-800
-        primary: '#fafafa', // zinc-50
-        primaryHover: '#f4f4f5', // zinc-100
-        accent: '#3b82f6', // Minimal blue accent
-        success: '#10b981',
-        warning: '#f59e0b',
-        error: '#ef4444',
+        board: v('board'),
+        sheet: v('sheet'),
+        'sheet-2': v('sheet-2'),
+        ink: v('ink'),
+        'ink-2': v('ink-2'),
+        'ink-3': v('ink-3'),
+        line: v('line'),
+        blue: v('blue'),
+        green: v('green'),
+        amber: v('amber'),
+        red: v('red'),
+        'on-blue': v('on-blue'),
       },
-      backgroundImage: {
-        'gradient-radial': 'radial-gradient(var(--tw-gradient-stops))',
+      fontFamily: {
+        sans: ['"IBM Plex Sans"', 'system-ui', 'sans-serif'],
+        mono: ['"IBM Plex Mono"', 'ui-monospace', 'monospace'],
       },
     },
   },
   plugins: [],
-}
+};

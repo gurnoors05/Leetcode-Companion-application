@@ -1,142 +1,125 @@
-import React, { useRef, useEffect, useState, useMemo } from 'react';
-import ForceGraph2D, { ForceGraphMethods } from 'react-force-graph-2d';
+import { useRef, useEffect, useState, useMemo } from 'react';
+import ForceGraph2D, { type ForceGraphMethods } from 'react-force-graph-2d';
+import { forceX, forceY } from 'd3-force';
+import { useTheme } from '@/theme';
 
 interface ForceGraphProps {
-  graphData: {
-    nodes: any[];
-    links: any[];
-  };
+  graphData: { nodes: any[]; links: any[] };
   onNodeClick: (node: any) => void;
   focusedNodeId?: string | null;
 }
 
+const idOf = (end: any) => (typeof end === 'object' ? end.id : end);
+
+/** Reads the theme tokens from CSS so the canvas matches light/dark. */
+function useTokens() {
+  const theme = useTheme();
+  return useMemo(() => {
+    const css = getComputedStyle(document.documentElement);
+    const c = (name: string, a = 1) => `rgb(${css.getPropertyValue(`--${name}`).trim()} / ${a})`;
+    return { c, theme };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [theme]);
+}
+
 export default function ForceGraph({ graphData, onNodeClick, focusedNodeId }: ForceGraphProps) {
   const fgRef = useRef<ForceGraphMethods>();
-  const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
   const containerRef = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ width: 0, height: 0 });
   const [hoverNode, setHoverNode] = useState<any | null>(null);
+  const { c } = useTokens();
 
-  const neighborMap = useMemo(() => {
+  const neighbors = useMemo(() => {
     const map = new Map<string, Set<string>>();
-    graphData.links.forEach(l => {
-      const sId = typeof l.source === 'object' ? l.source.id : l.source;
-      const tId = typeof l.target === 'object' ? l.target.id : l.target;
-      if (!map.has(sId)) map.set(sId, new Set());
-      if (!map.has(tId)) map.set(tId, new Set());
-      map.get(sId)!.add(tId);
-      map.get(tId)!.add(sId);
-    });
+    for (const l of graphData.links) {
+      const s = idOf(l.source), t = idOf(l.target);
+      if (!map.has(s)) map.set(s, new Set());
+      if (!map.has(t)) map.set(t, new Set());
+      map.get(s)!.add(t);
+      map.get(t)!.add(s);
+    }
     return map;
   }, [graphData.links]);
 
   useEffect(() => {
-    if (containerRef.current) {
-      setDimensions({
-        width: containerRef.current.clientWidth,
-        height: containerRef.current.clientHeight
-      });
-    }
-    
-    const handleResize = () => {
-      if (containerRef.current) {
-        setDimensions({
-          width: containerRef.current.clientWidth,
-          height: containerRef.current.clientHeight
-        });
-      }
-    };
-    
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+    const el = containerRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setSize({ width: el.clientWidth, height: el.clientHeight }));
+    ro.observe(el);
+    return () => ro.disconnect();
   }, []);
 
+  // Gentle pull to the middle so unconnected pattern clusters don't drift to the edges
   useEffect(() => {
-    if (focusedNodeId && fgRef.current && graphData.nodes.length > 0) {
-      const node = graphData.nodes.find(n => n.id === focusedNodeId);
-      if (node && node.x !== undefined && node.y !== undefined) {
-        fgRef.current.centerAt(node.x, node.y, 1000);
-        fgRef.current.zoom(3, 1000);
-      }
+    const fg = fgRef.current;
+    if (!fg) return;
+    fg.d3Force('x', forceX(0).strength(0.07));
+    fg.d3Force('y', forceY(0).strength(0.07));
+    fg.d3Force('charge')?.strength(-70);
+    fg.d3ReheatSimulation();
+  }, [graphData]);
+
+  useEffect(() => {
+    const node = focusedNodeId && graphData.nodes.find((n) => n.id === focusedNodeId);
+    if (node && node.x !== undefined && fgRef.current) {
+      fgRef.current.centerAt(node.x, node.y, 800);
+      fgRef.current.zoom(3, 800);
     }
   }, [focusedNodeId, graphData]);
 
-  const renderNode = (node: any, ctx: CanvasRenderingContext2D, globalScale: number) => {
-    const label = node.type === 'pattern' ? node.name : node.title;
-    const fontSize = 12 / globalScale;
-    ctx.font = `${fontSize}px Sans-Serif`;
+  const fill = (node: any) =>
+    node.type === 'pattern' ? c('blue') : node.difficulty === 'hard' ? c('red') : node.difficulty === 'medium' ? c('amber') : c('green');
 
-    // Node sizing
-    const radius = node.type === 'pattern' ? 2 : 1.2;
+  const renderNode = (node: any, ctx: CanvasRenderingContext2D, scale: number) => {
+    const isPattern = node.type === 'pattern';
+    const r = isPattern ? 6 : 3.5;
+    const active = !hoverNode || node.id === hoverNode.id || neighbors.get(hoverNode.id)?.has(node.id);
+    ctx.globalAlpha = active ? 1 : 0.18;
 
-    const isHovered = hoverNode && node.id === hoverNode.id;
-    const isNeighbor = hoverNode && neighborMap.get(hoverNode.id)?.has(node.id);
-    const isDimmed = hoverNode && !isHovered && !isNeighbor;
-
-    // Draw Circle
     ctx.beginPath();
-    ctx.arc(node.x, node.y, radius, 0, 2 * Math.PI, false);
-    
-    if (isHovered) {
-      ctx.fillStyle = '#ef4444'; // Red for hovered node
-    } else if (isNeighbor) {
-      ctx.fillStyle = '#ffffff'; // White for neighbors
-    } else if (isDimmed) {
-      ctx.fillStyle = '#27272a'; // Dimmed zinc-800
-    } else {
-      ctx.fillStyle = node.type === 'pattern' ? '#e4e4e7' : '#a1a1aa';
-    }
-    
+    ctx.arc(node.x, node.y, r, 0, 2 * Math.PI);
+    ctx.fillStyle = fill(node);
     ctx.fill();
+    ctx.lineWidth = 1.5 / scale;
+    ctx.strokeStyle = c('sheet'); // surface ring separates overlapping marks
+    ctx.stroke();
 
-    // Draw Label
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'top';
-    
-    if (isHovered || isNeighbor) {
-      ctx.fillStyle = '#ffffff';
-    } else if (isDimmed) {
-      ctx.fillStyle = '#27272a';
-    } else {
-      ctx.fillStyle = '#71717a';
+    if (isPattern || scale > 1.4 || (hoverNode && active)) {
+      const fontSize = (isPattern ? 13 : 11) / scale;
+      ctx.font = `${isPattern ? 600 : 400} ${fontSize}px "IBM Plex Sans", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = isPattern ? c('ink') : c('ink-2');
+      ctx.fillText(isPattern ? node.name : node.title, node.x, node.y + r + 3 / scale);
     }
-
-    if (globalScale > 0.8 || node.type === 'pattern') {
-      ctx.fillText(label, node.x, node.y + radius + (2 / globalScale));
-    }
+    ctx.globalAlpha = 1;
   };
 
+  const touches = (l: any) => hoverNode && (idOf(l.source) === hoverNode.id || idOf(l.target) === hoverNode.id);
+
   return (
-    <div ref={containerRef} className="w-full h-full bg-[#0a0a0a] relative">
+    <div ref={containerRef} className="absolute inset-0">
       <ForceGraph2D
         ref={fgRef}
-        width={dimensions.width}
-        height={dimensions.height}
+        width={size.width}
+        height={size.height}
         graphData={graphData}
+        backgroundColor="rgba(0,0,0,0)"
         nodeCanvasObject={renderNode}
-        linkColor={(link: any) => {
-          if (!hoverNode) return 'rgba(113, 113, 122, 0.6)'; // Default zinc-500 @ 60%
-          const sId = typeof link.source === 'object' ? link.source.id : link.source;
-          const tId = typeof link.target === 'object' ? link.target.id : link.target;
-          if (sId === hoverNode.id || tId === hoverNode.id) {
-            return 'rgba(239, 68, 68, 1)'; // Active red @ 100%
-          }
-          return 'rgba(39, 39, 42, 0.2)'; // Dimmed zinc-800 @ 20%
+        nodePointerAreaPaint={(node: any, color, ctx) => {
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.arc(node.x, node.y, node.type === 'pattern' ? 10 : 7, 0, 2 * Math.PI); // bigger hit target than the mark
+          ctx.fill();
         }}
-        linkWidth={(link: any) => {
-          if (!hoverNode) return 1;
-          const sId = typeof link.source === 'object' ? link.source.id : link.source;
-          const tId = typeof link.target === 'object' ? link.target.id : link.target;
-          return (sId === hoverNode.id || tId === hoverNode.id) ? 2 : 0.5;
-        }}
+        linkColor={(l: any) => (!hoverNode ? c('ink-3', 0.45) : touches(l) ? c('blue') : c('ink-3', 0.1))}
+        linkWidth={(l: any) => (touches(l) ? 2 : 1)}
         onNodeClick={onNodeClick}
         onNodeHover={(node) => setHoverNode(node || null)}
-        d3VelocityDecay={0.1}
-        cooldownTicks={100}
-        onEngineStop={() => {
-          if (fgRef.current && !focusedNodeId) {
-            fgRef.current.zoomToFit(400, 50);
-          }
-        }}
+        nodeLabel={(n: any) => (n.type === 'pattern' ? `${n.name} — click to see its problems` : `${n.title} (${n.difficulty})`)}
+        d3VelocityDecay={0.25}
+        cooldownTicks={120}
+        onEngineStop={() => !focusedNodeId && fgRef.current?.zoomToFit(400, 60)}
       />
     </div>
   );

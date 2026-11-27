@@ -2545,8 +2545,8 @@ app.use((err, _req, res, _next) => {
 });
 var app_default = app;
 
-// api/index.ts
-var index_default = app_default;
+// server/vercel-entry.ts
+var vercel_entry_default = app_default;
 export {
-  index_default as default
+  vercel_entry_default as default
 };
